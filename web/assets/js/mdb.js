@@ -989,7 +989,7 @@ async function uploadBookCoverImage(file, bookId) {
                 return;
             }
 
-            let message = 'Book created, but image upload failed';
+            let message = 'Book saved, but image upload failed';
             try {
                 const errorData = JSON.parse(xhr.responseText);
                 message = errorData.error || errorData.msg || message;
@@ -999,7 +999,7 @@ async function uploadBookCoverImage(file, bookId) {
         });
 
         xhr.addEventListener('error', () => {
-            reject(new Error('Book created, but image upload failed'));
+            reject(new Error('Book saved, but image upload failed'));
         });
 
         xhr.send(form);
@@ -1182,9 +1182,32 @@ function renderBookDetails(series, book, chapters) {
     const textWrapper = document.createElement('div');
     textWrapper.className = 'flex-1 flex flex-col h-full';
 
+    const titleRow = document.createElement('div');
+    titleRow.className = 'flex items-start justify-between gap-2 mb-2';
     const title = document.createElement('h2');
-    title.className = 'text-white text-3xl font-bold mb-2';
+    title.className = 'text-white text-3xl font-bold min-w-0';
     title.textContent = book.name;
+    titleRow.appendChild(title);
+
+    if (user && !public) {
+        const editButton = document.createElement('button');
+        editButton.type = 'button';
+        editButton.className = 'w-9 h-9 shrink-0 border border-white text-white rounded-md hover:bg-white hover:text-black transition duration-300';
+        editButton.title = 'Edit book';
+        editButton.setAttribute('aria-label', 'Edit book');
+        editButton.innerHTML = '<i class="fas fa-pen-to-square"></i>';
+        editButton.addEventListener('click', function (event) {
+            event.stopPropagation();
+            document.removeEventListener('click', handleOutsideClick, true);
+            container.remove();
+            document.body.classList.remove('overflow-hidden');
+            renderNewBook(series, book, chapters);
+        });
+
+        titleRow.appendChild(editButton);
+    }
+
+    textWrapper.appendChild(titleRow);
 
     const datesWrapper = document.createElement('div');
     datesWrapper.className = 'flex flex-col md:flex-row md:items-center mb-2';
@@ -1310,7 +1333,6 @@ function renderBookDetails(series, book, chapters) {
         });
     }
 
-    textWrapper.appendChild(title);
     textWrapper.appendChild(datesWrapper);
     textWrapper.appendChild(pageStatusWrapper);
     textWrapper.appendChild(chaptersList);
@@ -1341,14 +1363,14 @@ function renderBookDetails(series, book, chapters) {
     }
 
     function handleOutsideClick(event) {
-        event.stopPropagation();
         if (container && !container.contains(event.target)) {
+            event.stopPropagation();
             closeBookDetails();
         }
     }
 }
 
-function renderNewBook(series) {
+function renderNewBook(series, book = null, existingChapters = []) {
     const oldContainer = document.getElementById('book-details-container');
     if (oldContainer) oldContainer.remove();
     document.body.classList.add('overflow-hidden');
@@ -1377,7 +1399,15 @@ function renderNewBook(series) {
     imagePicker.className = 'h-56 md:h-96 md:max-h-full aspect-[2/3] w-full md:w-64 shrink-0 rounded-md bg-[#2A2A2A] border border-[#3a3a3a] flex items-center justify-center text-white hover:border-white transition-colors duration-200 overflow-hidden mb-4 md:mb-0 md:mr-6';
     imagePicker.title = 'Upload cover image';
     imagePicker.setAttribute('aria-label', 'Upload cover image');
-    imagePicker.innerHTML = '<i class="fas fa-plus text-3xl"></i>';
+    if (book && book.img) {
+        const cover = document.createElement('img');
+        cover.src = cdn + '/library/b-' + book.book_id + '.png';
+        cover.alt = book.name;
+        cover.className = 'h-full w-full object-cover';
+        imagePicker.appendChild(cover);
+    } else {
+        imagePicker.innerHTML = '<i class="fas fa-plus text-3xl"></i>';
+    }
     imagePicker.onclick = event => {
         event.stopPropagation();
         imageInput.click();
@@ -1394,8 +1424,10 @@ function renderNewBook(series) {
     const textWrapper = document.createElement('div');
     textWrapper.className = 'flex-1 flex flex-col min-w-0';
     const titleInput = field('text', 'Book title', 'text-3xl font-bold mb-2');
+    titleInput.value = book ? book.name : '';
 
     const isbnInput = field('text', 'ISBN', 'mb-2');
+    isbnInput.value = book ? book.isbn || '' : '';
 
     const dates = document.createElement('div');
     dates.className = 'flex flex-col sm:flex-row gap-2 mb-2';
@@ -1404,18 +1436,40 @@ function renderNewBook(series) {
     startedInput.setAttribute('aria-label', 'Started reading date');
     const endedInput = field('date', 'Ended reading');
     endedInput.setAttribute('aria-label', 'Ended reading date');
+    const toDateInputValue = value => {
+        if (!value) return '';
+        const date = new Date(value);
+        date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+        return date.toISOString().slice(0, 10);
+    };
+    if (book) {
+        startedInput.value = toDateInputValue(book.started_reading);
+        endedInput.value = toDateInputValue(book.ended_reading);
+    }
     dates.append(startedInput, endedInput);
 
     const progress = document.createElement('div');
     progress.className = 'flex flex-col sm:flex-row gap-2 mb-2';
     const currentPageInput = field('number', 'Current page');
     const totalPagesInput = field('number', 'Total pages');
+    if (book) {
+        currentPageInput.value = book.current_page || '';
+        totalPagesInput.value = book.total_pages || '';
+    }
     currentPageInput.classList.add('flex-1');
     totalPagesInput.classList.add('flex-1');
     const progressFields = document.createElement('div');
     progressFields.className = 'contents';
     progressFields.append(currentPageInput, totalPagesInput);
     progress.append(progressFields);
+    const initialBookData = book ? {
+        name: titleInput.value.trim(),
+        isbn: isbnInput.value.trim(),
+        started_reading: startedInput.value,
+        ended_reading: endedInput.value,
+        current_page: currentPageInput.value,
+        total_pages: totalPagesInput.value
+    } : null;
 
     const chaptersHeader = document.createElement('div');
     chaptersHeader.className = 'flex items-center justify-between mb-2';
@@ -1430,12 +1484,20 @@ function renderNewBook(series) {
     const chaptersList = document.createElement('div');
     chaptersList.className = 'space-y-2 overflow-y-auto flex-1 mb-4 pr-1';
 
-    const addChapter = () => {
+    const removedChapterIds = [];
+    const addChapter = (existingChapter = null) => {
         const chapter = document.createElement('div');
         chapter.className = 'p-2 bg-[#2A2A2A] rounded-md flex flex-col sm:flex-row gap-2 items-stretch sm:items-center';
         const name = field('text', 'Chapter name', 'flex-[2] min-w-0');
         const date = field('date', 'Chapter date', 'sm:w-40 sm:flex-none');
         date.value = new Date().toISOString().slice(0, 10);
+        if (existingChapter) {
+            chapter.dataset.chapterId = existingChapter.chapter_id;
+            name.value = existingChapter.name;
+            date.value = toDateInputValue(existingChapter.date);
+            chapter.dataset.originalName = existingChapter.name;
+            chapter.dataset.originalDate = date.value;
+        }
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'w-8 h-8 border border-red-500 text-red-400 rounded-md hover:bg-red-500 hover:text-white transition duration-300';
@@ -1444,12 +1506,16 @@ function renderNewBook(series) {
         remove.innerHTML = '<i class="fas fa-trash"></i>';
         remove.onclick = event => {
             event.stopPropagation();
+            if (chapter.dataset.chapterId) {
+                removedChapterIds.push(chapter.dataset.chapterId);
+            }
             chapter.remove();
         };
         chapter.append(name, date, remove);
         chaptersList.appendChild(chapter);
         name.focus();
     };
+    existingChapters.forEach(chapter => addChapter(chapter));
     addChapterButton.onclick = event => {
         event.stopPropagation();
         addChapter();
@@ -1460,7 +1526,7 @@ function renderNewBook(series) {
     const saveButton = document.createElement('button');
     saveButton.type = 'button';
     saveButton.className = 'flex-1 border-2 border-dashed border-[#FFA500] text-white font-semibold py-2 px-4 rounded-lg hover:bg-[#FFA500] hover:text-black transition duration-300';
-    saveButton.innerHTML = '<i class="fas fa-check mr-1"></i>Save book';
+    saveButton.innerHTML = `<i class="fas fa-check mr-1"></i>${book ? 'Save changes' : 'Save book'}`;
     const cancelButton = document.createElement('button');
     cancelButton.type = 'button';
     cancelButton.className = 'flex-1 border-2 border-dashed border-white text-white font-semibold py-2 px-4 rounded-lg hover:bg-white hover:text-black transition duration-300';
@@ -1478,10 +1544,13 @@ function renderNewBook(series) {
             document.body.classList.remove('overflow-hidden');
             if (previewUrl) URL.revokeObjectURL(previewUrl);
         }, 500);
-        document.removeEventListener('click', outsideClick);
+        document.removeEventListener('click', outsideClick, true);
     }
     function outsideClick(event) {
-        if (!container.contains(event.target)) close();
+        if (!container.contains(event.target)) {
+            event.stopPropagation();
+            close();
+        }
     }
     saveButton.onclick = async event => {
         event.stopPropagation();
@@ -1489,8 +1558,12 @@ function renderNewBook(series) {
         const chapters = Array.from(chaptersList.children).map(chapter => {
             const inputs = chapter.querySelectorAll('input');
             return {
+                id: chapter.dataset.chapterId,
+                element: chapter,
                 name: inputs[0].value.trim(),
-                date: inputs[1].value
+                date: inputs[1].value,
+                originalName: chapter.dataset.originalName,
+                originalDate: chapter.dataset.originalDate
             };
         });
 
@@ -1510,7 +1583,6 @@ function renderNewBook(series) {
         saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Saving...';
 
         const bookData = {
-            series_id: series.series_id,
             name: title,
             isbn: isbnInput.value.trim(),
             started_reading: startedInput.value,
@@ -1518,54 +1590,110 @@ function renderNewBook(series) {
             current_page: currentPageInput.value,
             total_pages: totalPagesInput.value
         };
-        let createdBookId;
-
         try {
-            const bookResponse = await fetch(api + '/library/manage/new/book', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': getCookie('sessionToken')
-                },
-                body: JSON.stringify(bookData)
-            });
-            const bookResponseData = await bookResponse.json();
+            let savedBookId = book && book.book_id;
+            let responseMessage = book ? 'Book updated successfully' : 'Book created successfully';
 
-            if (!bookResponse.ok) {
-                throw new Error(bookResponseData.error || bookResponseData.message || 'Failed to create book');
-            }
-
-            const book = bookResponseData.data;
-            createdBookId = book.book_id;
-            if (chapters.length > 0) {
-                await Promise.all(chapters.map(chapter => fetch(api + '/library/manage/new/chapter', {
+            if (book) {
+                const changedBookData = Object.fromEntries(
+                    Object.entries(bookData).filter(([key, value]) => initialBookData[key] !== value)
+                );
+                if (Object.keys(changedBookData).length > 0) {
+                    changedBookData.name = title;
+                    const bookResponse = await fetch(api + '/library/manage/update/book/' + book.book_id, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': getCookie('sessionToken')
+                        },
+                        body: JSON.stringify(changedBookData)
+                    });
+                    const bookResponseData = await bookResponse.json();
+                    if (!bookResponse.ok) {
+                        throw new Error(bookResponseData.error || bookResponseData.message || 'Failed to update book');
+                    }
+                    responseMessage = bookResponseData.msg || responseMessage;
+                }
+            } else {
+                const bookResponse = await fetch(api + '/library/manage/new/book', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': getCookie('sessionToken')
                     },
-                    body: JSON.stringify({
-                        book_id: createdBookId,
-                        name: chapter.name,
-                        date: chapter.date
-                    })
-                }).then(async response => {
-                    const responseData = await response.json();
-                    if (!response.ok) {
-                        throw new Error(responseData.error || responseData.message || 'Failed to create chapter');
-                    }
-                })));
+                    body: JSON.stringify({ ...bookData, series_id: series.series_id })
+                });
+                const bookResponseData = await bookResponse.json();
+                if (!bookResponse.ok) {
+                    throw new Error(bookResponseData.error || bookResponseData.message || 'Failed to create book');
+                }
+                savedBookId = bookResponseData.data.book_id;
+                responseMessage = bookResponseData.msg || responseMessage;
             }
 
             if (imageInput.files && imageInput.files[0]) {
                 try {
-                    await uploadBookCoverImage(imageInput.files[0], createdBookId);
+                    await uploadBookCoverImage(imageInput.files[0], savedBookId);
                 } catch (uploadError) {
                     showNotification(uploadError.message, 'warning');
                 }
             }
 
-            showNotification(bookResponseData.msg || 'Book created successfully', 'success');
+            for (let index = 0; index < removedChapterIds.length;) {
+                const chapterId = removedChapterIds[index];
+                const response = await fetch(api + '/library/manage/delete/chapter/' + chapterId, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': getCookie('sessionToken') }
+                });
+                const responseData = await response.json();
+                if (!response.ok) {
+                    throw new Error(responseData.error || responseData.message || 'Failed to delete chapter');
+                }
+                removedChapterIds.splice(index, 1);
+            }
+
+            for (const chapter of chapters) {
+                if (chapter.id) {
+                    if (chapter.name === chapter.originalName && chapter.date === chapter.originalDate) continue;
+                    const response = await fetch(api + '/library/manage/update/chapter/' + chapter.id, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': getCookie('sessionToken')
+                        },
+                        body: JSON.stringify({ name: chapter.name, date: chapter.date })
+                    });
+                    const responseData = await response.json();
+                    if (!response.ok) {
+                        throw new Error(responseData.error || responseData.message || 'Failed to update chapter');
+                    }
+                    chapter.element.dataset.originalName = chapter.name;
+                    chapter.element.dataset.originalDate = chapter.date;
+                } else {
+                    const response = await fetch(api + '/library/manage/new/chapter', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': getCookie('sessionToken')
+                        },
+                        body: JSON.stringify({
+                            book_id: savedBookId,
+                            name: chapter.name,
+                            date: chapter.date
+                        })
+                    });
+                    const responseData = await response.json();
+                    if (!response.ok) {
+                        throw new Error(responseData.error || responseData.message || 'Failed to create chapter');
+                    }
+                    chapter.id = responseData.data.chapter_id;
+                    chapter.element.dataset.chapterId = chapter.id;
+                    chapter.element.dataset.originalName = chapter.name;
+                    chapter.element.dataset.originalDate = chapter.date;
+                }
+            }
+
+            showNotification(responseMessage, 'success');
             close();
             await fetchPublicUserData();
             fetchMainData();
@@ -1573,14 +1701,14 @@ function renderNewBook(series) {
             showNotification(error.message, 'error');
             saveButton.disabled = false;
             cancelButton.disabled = false;
-            saveButton.innerHTML = '<i class="fas fa-check mr-1"></i>Save book';
+            saveButton.innerHTML = `<i class="fas fa-check mr-1"></i>${book ? 'Save changes' : 'Save book'}`;
         }
     };
     cancelButton.onclick = event => {
         event.stopPropagation();
         close();
     };
-    document.addEventListener('click', outsideClick);
+    document.addEventListener('click', outsideClick, true);
     requestAnimationFrame(() => container.classList.remove('translate-y-full'));
 }
 
