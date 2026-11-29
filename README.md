@@ -2,6 +2,8 @@
 
 Ever wondered when you read _that_ book?
 
+<img alt="mdb-home" src="https://github.com/user-attachments/assets/90ea1514-057d-404a-b2ab-f149234d1197" />
+
 ## Documentation
 
 You can find the documentation on our wiki:  
