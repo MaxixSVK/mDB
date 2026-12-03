@@ -1531,7 +1531,18 @@ function renderNewBook(series, book = null, existingChapters = []) {
     cancelButton.type = 'button';
     cancelButton.className = 'flex-1 border-2 border-dashed border-white text-white font-semibold py-2 px-4 rounded-lg hover:bg-white hover:text-black transition duration-300';
     cancelButton.innerHTML = '<i class="fas fa-times mr-1"></i>Cancel';
-    actions.append(saveButton, cancelButton);
+    let deleteButton;
+    if (book) {
+        deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'flex-1 border-2 border-dashed border-red-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-500 hover:text-white transition duration-300';
+        deleteButton.title = 'Delete book';
+        deleteButton.setAttribute('aria-label', 'Delete book');
+        deleteButton.innerHTML = '<i class="fas fa-trash mr-1"></i>Delete book';
+        actions.append(saveButton, deleteButton, cancelButton);
+    } else {
+        actions.append(saveButton, cancelButton);
+    }
     textWrapper.append(titleInput, isbnInput, dates, progress, chaptersHeader, chaptersList, actions);
     wrapper.append(imagePicker, imageInput, textWrapper);
     container.appendChild(wrapper);
@@ -1579,6 +1590,7 @@ function renderNewBook(series, book = null, existingChapters = []) {
         }
 
         saveButton.disabled = true;
+        if (deleteButton) deleteButton.disabled = true;
         cancelButton.disabled = true;
         saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Saving...';
 
@@ -1700,10 +1712,45 @@ function renderNewBook(series, book = null, existingChapters = []) {
         } catch (error) {
             showNotification(error.message, 'error');
             saveButton.disabled = false;
+            if (deleteButton) deleteButton.disabled = false;
             cancelButton.disabled = false;
             saveButton.innerHTML = `<i class="fas fa-check mr-1"></i>${book ? 'Save changes' : 'Save book'}`;
         }
     };
+    if (deleteButton) {
+        deleteButton.onclick = async event => {
+            event.stopPropagation();
+            saveButton.disabled = true;
+            deleteButton.disabled = true;
+            cancelButton.disabled = true;
+            deleteButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Deleting...';
+
+            try {
+                const response = await fetch(api + '/library/manage/delete/book/' + book.book_id, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': getCookie('sessionToken')
+                    }
+                });
+                const responseData = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(responseData.error || responseData.message || 'Failed to delete book');
+                }
+
+                showNotification(responseData.msg || 'Book deleted successfully', 'success');
+                close();
+                await fetchPublicUserData();
+                fetchMainData();
+            } catch (error) {
+                showNotification(error.message, 'error');
+                saveButton.disabled = false;
+                deleteButton.disabled = false;
+                cancelButton.disabled = false;
+                deleteButton.innerHTML = '<i class="fas fa-trash mr-1"></i>Delete book';
+            }
+        };
+    }
     cancelButton.onclick = event => {
         event.stopPropagation();
         close();
