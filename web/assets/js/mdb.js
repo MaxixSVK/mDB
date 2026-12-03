@@ -1,5 +1,6 @@
 let user, publicUser = {};
 let public = false;
+let deleteConfirmationId = 0;
 
 document.addEventListener('DOMContentLoaded', async function () {
     const profileMatch = window.location.pathname.match(/^\/user\/([^\/]+)$/);
@@ -847,8 +848,14 @@ function renderSeries(series, targetFormat, prependToList = false) {
             deleteButton.addEventListener('click', async function (deleteEvent) {
                 deleteEvent.stopPropagation();
 
-                saveButton.disabled = true;
                 deleteButton.disabled = true;
+                const confirmed = await confirmLibraryDelete('series', series.name);
+                if (!confirmed) {
+                    deleteButton.disabled = false;
+                    return;
+                }
+
+                saveButton.disabled = true;
                 cancelButton.disabled = true;
 
                 try {
@@ -1370,6 +1377,71 @@ function renderBookDetails(series, book, chapters) {
     }
 }
 
+function confirmLibraryDelete(type, name) {
+    const dialogId = `delete-confirmation-${++deleteConfirmationId}`;
+    const dialog = document.createElement('div');
+    dialog.className = 'fixed inset-0 z-50 flex items-center justify-center p-4';
+    dialog.dataset.confirmDialog = 'true';
+    dialog.setAttribute('role', 'presentation');
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'absolute inset-0 bg-black/70';
+
+    const panel = document.createElement('div');
+    panel.className = 'relative z-10 w-full max-w-md rounded-md border-t-4 border-[#2A2A2A] bg-[#191818] p-6';
+    panel.setAttribute('role', 'alertdialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', `${dialogId}-title`);
+    panel.setAttribute('aria-describedby', `${dialogId}-description`);
+
+    const title = document.createElement('h2');
+    title.id = `${dialogId}-title`;
+    title.className = 'mb-2 text-2xl font-bold text-white';
+    title.textContent = `Delete ${type}?`;
+
+    const description = document.createElement('p');
+    description.id = `${dialogId}-description`;
+    description.className = 'text-gray-300';
+    description.textContent = `Are you sure you want to delete "${name || `this ${type}`}"? This action cannot be undone.`;
+
+    const actions = document.createElement('div');
+    actions.className = 'mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end';
+
+    const cancelButton = document.createElement('button');
+    cancelButton.type = 'button';
+    cancelButton.className = 'flex-1 border-2 border-dashed border-white text-white font-semibold py-2 px-4 rounded-lg hover:bg-white hover:text-black transition duration-300';
+    cancelButton.textContent = 'Cancel';
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'flex-1 border-2 border-dashed border-red-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-500 hover:text-white transition duration-300';
+    deleteButton.textContent = 'Delete';
+
+    actions.append(cancelButton, deleteButton);
+    panel.append(title, description);
+    panel.appendChild(actions);
+    dialog.append(backdrop, panel);
+    document.body.appendChild(dialog);
+
+    return new Promise(resolve => {
+        const finish = confirmed => {
+            document.removeEventListener('keydown', handleKeydown);
+            dialog.remove();
+            resolve(confirmed);
+        };
+        const handleKeydown = event => {
+            if (event.key === 'Escape') finish(false);
+        };
+
+        dialog.addEventListener('click', event => event.stopPropagation());
+        backdrop.addEventListener('click', () => finish(false));
+        cancelButton.addEventListener('click', () => finish(false));
+        deleteButton.addEventListener('click', () => finish(true));
+        document.addEventListener('keydown', handleKeydown);
+        cancelButton.focus();
+    });
+}
+
 function renderNewBook(series, book = null, existingChapters = []) {
     const oldContainer = document.getElementById('book-details-container');
     if (oldContainer) oldContainer.remove();
@@ -1504,8 +1576,14 @@ function renderNewBook(series, book = null, existingChapters = []) {
         remove.title = 'Remove chapter';
         remove.setAttribute('aria-label', 'Remove chapter');
         remove.innerHTML = '<i class="fas fa-trash"></i>';
-        remove.onclick = event => {
+        remove.onclick = async event => {
             event.stopPropagation();
+            remove.disabled = true;
+            const confirmed = await confirmLibraryDelete('chapter', name.value.trim());
+            if (!confirmed) {
+                remove.disabled = false;
+                return;
+            }
             if (chapter.dataset.chapterId) {
                 removedChapterIds.push(chapter.dataset.chapterId);
             }
@@ -1558,7 +1636,7 @@ function renderNewBook(series, book = null, existingChapters = []) {
         document.removeEventListener('click', outsideClick, true);
     }
     function outsideClick(event) {
-        if (!container.contains(event.target)) {
+        if (!event.target.closest?.('[data-confirm-dialog]') && !container.contains(event.target)) {
             event.stopPropagation();
             close();
         }
@@ -1720,8 +1798,14 @@ function renderNewBook(series, book = null, existingChapters = []) {
     if (deleteButton) {
         deleteButton.onclick = async event => {
             event.stopPropagation();
-            saveButton.disabled = true;
             deleteButton.disabled = true;
+            const confirmed = await confirmLibraryDelete('book', book.name);
+            if (!confirmed) {
+                deleteButton.disabled = false;
+                return;
+            }
+
+            saveButton.disabled = true;
             cancelButton.disabled = true;
             deleteButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Deleting...';
 
