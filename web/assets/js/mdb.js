@@ -33,8 +33,8 @@ document.addEventListener('DOMContentLoaded', async function () {
 
     if (user) {
         displayUser(false);
-        if (pfp) pfp.addEventListener('click', () => window.location.href = '/dashboard');
-        if (nopfp) nopfp.addEventListener('click', () => window.location.href = '/dashboard');
+        if (pfp) pfp.addEventListener('click', () => window.location.href = '/account');
+        if (nopfp) nopfp.addEventListener('click', () => window.location.href = '/account');
     } else if (nopfp) {
         nopfp.addEventListener('click', () => window.location.href = '/auth');
     }
@@ -128,8 +128,36 @@ function createEmptyLibraryMessage() {
 
     if (!public) {
         const addBtn = document.createElement('button');
+        addBtn.type = 'button';
         addBtn.className = 'border-2 border-dashed border-[#FFA500] text-white font-semibold py-3 px-8 rounded-lg text-lg hover:bg-[#FFA500] transition duration-300';
-        addBtn.onclick = () => window.location.href = '/dashboard';
+        addBtn.onclick = () => {
+            const main = document.querySelector('main');
+            const searchInput = document.getElementById('search-input');
+            const emptyLibrary = document.getElementById('empty-library');
+            const seriesList = document.getElementById('series-list');
+            const previousState = {
+                mainClass: main.className,
+                searchDisabled: searchInput.disabled,
+                searchPlaceholder: searchInput.placeholder,
+                emptyLibraryClass: emptyLibrary.className,
+                seriesListChildren: Array.from(seriesList.childNodes)
+            };
+
+            searchInput.disabled = false;
+            searchInput.placeholder = 'Search';
+            emptyLibrary.className = 'hidden';
+            main.classList.add('bg-[#191818]');
+
+            createFormatLists();
+            showFormatList('manga');
+            renderSeries(null, 'manga', false, () => {
+                seriesList.replaceChildren(...previousState.seriesListChildren);
+                emptyLibrary.className = previousState.emptyLibraryClass;
+                searchInput.disabled = previousState.searchDisabled;
+                searchInput.placeholder = previousState.searchPlaceholder;
+                main.className = previousState.mainClass;
+            });
+        };
 
         const addIcon = document.createElement('i');
         addIcon.className = 'fas fa-plus mr-2';
@@ -284,7 +312,7 @@ function insertSeriesCard(formatSection, card, prependToList = false) {
     }
 }
 
-function renderSeries(series, targetFormat, prependToList = false) {
+function renderSeries(series, targetFormat, prependToList = false, onCancel = null) {
     if (!series) {
         const formatSection = document.getElementById(targetFormat);
         if (!formatSection || formatSection.querySelector('[data-new-series-form]')) {
@@ -561,6 +589,9 @@ function renderSeries(series, targetFormat, prependToList = false) {
 
         cancelButton.addEventListener('click', function () {
             card.remove();
+            if (onCancel) {
+                onCancel();
+            }
         });
 
         buttonContainer.appendChild(submitButton);

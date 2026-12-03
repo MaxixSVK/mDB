@@ -51,87 +51,10 @@
                     <span>Account Settings</span>
                 </button>
             </section>
-            <section class="text-white bg-[#1F1F1F] mx-4 mb:mx-8 mb-6  mb:mb-6 p-4 md:p-6 rounded-md">
-                <form id="add-data-form">
-                    <h1 class="text-2xl font-bold text-white mb-2">Add data to DB</h1>
-                    <div class="mb-3">
-                        <label class="block text-white text-sm font-bold mb-2">
-                            Type
-                        </label>
-                        <select id="add-data-type" name="type"
-                            class="shadow-sm border rounded-sm w-full py-2 px-3 text-white bg-[#191818] leading-tight focus:outline-hidden focus:shadow-outline">
-                            <option value="series">Series</option>
-                            <option value="book">Book</option>
-                            <option value="chapter">Chapter</option>
-                        </select>
-                    </div>
-                    <div id="add-data-fields"></div>
-                    <div class="flex items-center justify-between">
-                        <button type="submit"
-                            class="w-full md:w-auto border-2 border-dashed border-[#FFA500] text-white font-semibold py-2 px-4 rounded-lg hover:bg-[#FFA500] hover:text-black transition duration-300">
-                            Add Data
-                        </button>
-                    </div>
-                </form>
-            </section>
-            <section class="text-white bg-[#1F1F1F] mx-4 mb:mx-8 mb-6  mb:mb-6 p-4 md:p-6 rounded-md">
-                <form id="edit-data-form">
-                    <h1 class="text-2xl font-bold text-white mb-2">Edit data in DB</h1>
-                    <div class="mb-3">
-                        <label class="block text-white text-sm font-bold mb-2">
-                            Type
-                        </label>
-                        <select id="edit-data-type" name="type"
-                            class="shadow-sm border rounded-sm w-full py-2 px-3 text-white bg-[#191818] leading-tight focus:outline-hidden focus:shadow-outline">
-                            <option value="series">Series</option>
-                            <option value="book">Book</option>
-                            <option value="chapter">Chapter</option>
-                        </select>
-                    </div>
-                    <div id="edit-data-fields"></div>
-                    <div class="flex items-center justify-between">
-                        <button type="submit"
-                            class="w-full md:w-auto border-2 border-dashed border-[#FFA500] text-white font-semibold py-2 px-4 rounded-lg hover:bg-[#FFA500] hover:text-black transition duration-300">
-                            Edit Data
-                        </button>
-                    </div>
-                </form>
-            </section>
-            <section class="text-white bg-[#1F1F1F] mx-4 mb:mx-8 mb-6  mb:mb-6 p-4 md:p-6 rounded-md">
-                <form id="delete-data-form">
-                    <h1 class="text-2xl font-bold text-white mb-2">Delete data from DB</h1>
-                    <div class="mb-3">
-                        <label class="block text-white text-sm font-bold mb-2">
-                            Type
-                        </label>
-                        <select id="delete-data-type" name="type"
-                            class="shadow-sm border rounded-sm w-full py-2 px-3 text-white bg-[#191818] leading-tight focus:outline-hidden focus:shadow-outline">
-                            <option value="series">Series</option>
-                            <option value="book">Book</option>
-                            <option value="chapter">Chapter</option>
-                        </select>
-                    </div>
-                    <div id="delete-data-fields"></div>
-                    <div class="flex items-center justify-between">
-                        <button type="submit"
-                            class="w-full md:w-auto border-2 border-dashed border-[#FFA500] text-white font-semibold py-2 px-4 rounded-lg hover:bg-[#FFA500] hover:text-black transition duration-300">
-                            Delete Data
-                        </button>
-                    </div>
-                </form>
-            </section>
             <section class="text-white bg-[#1F1F1F] mx-4 mb:mx-8 mb-6 mb:mb-6 p-4 md:p-6 rounded-md">
                 <form id="author-management-form">
                     <div class="flex justify-between items-center mb-2">
                         <h1 class="text-2xl font-bold text-white">Author management</h1>
-                        <div class="flex justify-center">
-                            <select id="author-type" name="author-type"
-                                class="px-4 py-2 rounded-md bg-[#2A2A2A] text-white">
-                                <option value="new">New</option>
-                                <option value="update">Update</option>
-                                <option value="delete">Delete</option>
-                            </select>
-                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="block text-white text-sm font-bold mb-2">
@@ -153,39 +76,6 @@
                         <button type="submit"
                             class="w-full md:w-auto border-2 border-dashed border-[#FFA500] text-white font-semibold py-2 px-4 rounded-lg hover:bg-[#FFA500] hover:text-black transition duration-300">
                             Submit
-                        </button>
-                    </div>
-                </form>
-            </section>
-            <section class="text-white bg-[#1F1F1F] mx-4 mb:mx-8 mb-6  mb:mb-6 p-4 md:p-6 rounded-md">
-                <form id="cdn-upload-form">
-                    <h1 class="text-2xl font-bold text-white mb-2">Upload images to CDN</h1>
-                    <label class="block text-white text-sm font-bold mb-2">
-                        Select reference
-                    </label>
-                    <select id="cdn-data-type" name="type"
-                        class="shadow-sm border rounded-sm w-full py-2 px-3 text-white bg-[#191818] leading-tight focus:outline-hidden focus:shadow-outline mb-3">
-                        <option value="series">Series</option>
-                        <option value="book">Book</option>
-                    </select>
-                    <div id="cdn-data-fields"></div>
-                    <label class="block text-white text-sm font-bold mb-2">
-                        Select file
-                    </label>
-                    <div class="mb-3 flex flex-col sm:flex-row items-center">
-                        <input type="file" id="cdn-upload" name="cdn-upload" accept="image/*" class="hidden">
-                        <label for="cdn-upload"
-                            class="cursor-pointer shadow-sm border rounded-sm py-2 px-3 text-white bg-[#191818] leading-tight focus:outline-hidden focus:shadow-outline mb-2 sm:mb-0 sm:mr-3 w-full sm:w-auto">
-                            Choose File
-                        </label>
-                        <span id="file-name"
-                            class="text-white border-b border-[#191818] w-full sm:flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                        </span>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <button type="submit"
-                            class="w-full md:w-auto border-2 border-dashed border-[#FFA500] text-white font-semibold py-2 px-4 rounded-lg hover:bg-[#FFA500] hover:text-black transition duration-300">
-                            Upload Image
                         </button>
                     </div>
                 </form>
