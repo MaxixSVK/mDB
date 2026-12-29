@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
     if (!user) {
         window.location.href = '/about';
+        return;
     }
 
     user.session = await getSessionInfo();
@@ -18,9 +19,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
 async function getSessionInfo() {
     const request = await fetch(api + '/account/session', {
-        headers: {
-            'Authorization': getCookie('sessionToken')
-        }
+        credentials: 'include'
     });
 
     const response = await request.json();
@@ -106,9 +105,9 @@ async function changeUsername() {
     try {
         const response = await fetch(api + '/account/change-username', {
             method: 'PUT',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({ password, newUsername })
         });
@@ -148,9 +147,7 @@ async function changeProfilePicture() {
 
         const response = await fetch(cdn + '/users/pfp/upload', {
             method: 'POST',
-            headers: {
-                'Authorization': getCookie('sessionToken')
-            },
+            credentials: 'include',
             body: formData
         });
 
@@ -176,9 +173,7 @@ async function deleteProfilePicture() {
     try {
         const response = await fetch(api + '/account/pfp/reset', {
             method: 'PUT',
-            headers: {
-                'Authorization': getCookie('sessionToken')
-            }
+            credentials: 'include'
         });
         const responseData = await response.json();
         if (!response.ok) {
@@ -210,9 +205,9 @@ async function changePassword() {
     try {
         const response = await fetch(api + '/account/change-password', {
             method: 'PUT',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({ password, newPassword })
         });
@@ -243,9 +238,9 @@ async function changeEmail() {
     try {
         const response = await fetch(api + '/account/change-email', {
             method: 'PUT',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({ password, newEmail })
         });
@@ -272,20 +267,33 @@ async function requestDataExport() {
     showNotification('Exporting data, this may take a while...', 'info');
     try {
         const response = await fetch(api + '/account/export', {
-            headers: {
-                'Authorization': getCookie('sessionToken')
-            }
+            credentials: 'include'
         });
-        const responseData = await response.json();
         if (!response.ok) {
-            if (responseData.error) {
-                showNotification(responseData.error, 'error');
-            } else {
-                showNotification('Failed to export data', 'error');
+            let errorMsg = 'Failed to export data';
+            try {
+                const responseData = await response.json();
+                if (responseData.error) errorMsg = responseData.error;
+            } catch {
+                // Non-JSON error response
             }
+            showNotification(errorMsg, 'error');
             return;
         }
-        showNotification(responseData.msg, 'success');
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        try {
+            link.href = url;
+            link.download = 'mdb-export.zip';
+            document.body.appendChild(link);
+            link.click();
+        } finally {
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        }
+        showNotification('Export downloaded successfully', 'success');
     } catch (error) {
         showNotification('Failed to export data', 'error');
     }
@@ -297,9 +305,9 @@ async function deleteAccount() {
     try {
         const response = await fetch(api + '/account/delete', {
             method: 'DELETE',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({ password })
         });
@@ -322,10 +330,8 @@ async function deleteAccount() {
 }
 
 async function fetchSessions() {
-    const sessionToken = getCookie('sessionToken');
-
     const request = await fetch(api + '/account/sessions', {
-        headers: { 'Authorization': sessionToken }
+        credentials: 'include'
     });
 
     const responseData = await request.json();
@@ -341,40 +347,65 @@ async function renderSessions(sessions) {
         listItem.className = 'bg-[#2A2A2A] p-3 md:p-4 mt-3 rounded-md transition duration-300 ease-in-out flex justify-between items-center gap-4';
 
         const parser = new UAParser();
-        parser.setUA(session.user_agent);
+        parser.setUA(session.user_agent || '');
         const uaResult = parser.getResult();
-        const userAgentInfo = `${uaResult.browser.name}, ${uaResult.os.name}`;
-        const isCurrentSession = session.id === user.session.id;
+        const userAgentInfo = `${uaResult.browser.name || 'Unknown Browser'}, ${uaResult.os.name || 'Unknown OS'}`;
+        const isCurrentSession = Number(session.id) === Number(user.session.id);
 
-        listItem.innerHTML = `
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-semibold text-white text-sm">${userAgentInfo}</span>
-                        ${isCurrentSession ? '<span class="text-[#FFA500] text-sm font-bold">Current</span>' : ''}
-                    </div>
-                    <div class="flex flex-col md:flex-row md:items-center md:gap-3 mt-1">
-                        <span class="text-gray-400 text-xs flex items-center gap-1">
-                            <i class="fas fa-network-wired text-[10px]"></i>
-                            ${session.ip_address}
-                        </span>
-                        <span class="text-gray-400 text-xs flex items-center gap-1">
-                            <i class="fas fa-clock text-[10px]"></i>
-                            ${new Date(session.created_at).toLocaleString()}
-                        </span>
-                    </div>
-                </div>
-                <button class="destroySessionButton border-2 border-dashed border-red-500 hover:bg-red-500 text-white hover:text-black font-semibold py-2 px-4 rounded-lg transmition duration-300">
-                    <i class="fas fa-trash-alt"></i>
-                </button>
-            `;
-        listItem.querySelector('.destroySessionButton').addEventListener('click', () => destroySession(session.id));
+        const infoWrap = document.createElement('div');
+        infoWrap.className = 'flex-1 min-w-0';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'flex items-center gap-2 flex-wrap';
+
+        const uaSpan = document.createElement('span');
+        uaSpan.className = 'font-semibold text-white text-sm';
+        uaSpan.textContent = userAgentInfo;
+        titleRow.appendChild(uaSpan);
+
+        if (isCurrentSession) {
+            const currentSpan = document.createElement('span');
+            currentSpan.className = 'text-[#FFA500] text-sm font-bold';
+            currentSpan.textContent = 'Current';
+            titleRow.appendChild(currentSpan);
+        }
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'flex flex-col md:flex-row md:items-center md:gap-3 mt-1';
+
+        const ipSpan = document.createElement('span');
+        ipSpan.className = 'text-gray-400 text-xs flex items-center gap-1';
+        const ipIcon = document.createElement('i');
+        ipIcon.className = 'fas fa-network-wired text-[10px]';
+        ipSpan.appendChild(ipIcon);
+        ipSpan.appendChild(document.createTextNode(` ${session.ip_address || 'Unknown'}`));
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'text-gray-400 text-xs flex items-center gap-1';
+        const timeIcon = document.createElement('i');
+        timeIcon.className = 'fas fa-clock text-[10px]';
+        timeSpan.appendChild(timeIcon);
+        timeSpan.appendChild(document.createTextNode(` ${new Date(session.created_at).toLocaleString()}`));
+
+        metaRow.appendChild(ipSpan);
+        metaRow.appendChild(timeSpan);
+        infoWrap.appendChild(titleRow);
+        infoWrap.appendChild(metaRow);
+
+        const destroyBtn = document.createElement('button');
+        destroyBtn.className = 'destroySessionButton border-2 border-dashed border-red-500 hover:bg-red-500 text-white hover:text-black font-semibold py-2 px-4 rounded-lg transmition duration-300';
+        const trashIcon = document.createElement('i');
+        trashIcon.className = 'fas fa-trash-alt';
+        destroyBtn.appendChild(trashIcon);
+        destroyBtn.addEventListener('click', () => destroySession(session.id));
+
+        listItem.appendChild(infoWrap);
+        listItem.appendChild(destroyBtn);
         sessionList.appendChild(listItem);
     }
 }
 
 async function destroySession(targetSessionId) {
-    const sessionToken = getCookie('sessionToken');
-
     try {
         if (targetSessionId == user.session.id) {
             logout();
@@ -383,9 +414,9 @@ async function destroySession(targetSessionId) {
 
         await fetch(api + '/account/logout', {
             method: 'POST',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': sessionToken
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({ sessionId: targetSessionId })
         });
@@ -414,9 +445,9 @@ async function displayPublicStatus() {
         try {
             const response = await fetch(api + '/account/public-status', {
                 method: 'PUT',
+                credentials: 'include',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': getCookie('sessionToken')
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({ public: isPublic })
             });

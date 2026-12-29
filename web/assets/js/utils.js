@@ -7,9 +7,13 @@ async function waitForApi() {
     let cached = null;
     const raw = localStorage.getItem(CACHE_KEY);
     if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.timestamp && (Date.now() - parsed.timestamp) < CACHE_TTL_MS) {
-            cached = parsed.data;
+        try {
+            const parsed = JSON.parse(raw);
+            if (parsed.timestamp && (Date.now() - parsed.timestamp) < CACHE_TTL_MS) {
+                cached = parsed.data;
+            }
+        } catch {
+            localStorage.removeItem(CACHE_KEY);
         }
     }
 
@@ -34,66 +38,43 @@ async function waitForApi() {
     return { api, cdn };
 };
 
-function getCookie(name) {
-    const nameEQ = name + "=";
-    const ca = document.cookie.split(';');
-    for (let i = 0; i < ca.length; i++) {
-        let c = ca[i];
-        while (c.charAt(0) === ' ') c = c.substring(1, c.length);
-        if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
-    }
-    return null;
-}
-
-function setCookie(name, value, days) {
-    let expires = "";
-    if (days) {
-        const date = new Date();
-        date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-        expires = "; expires=" + date.toUTCString();
-    }
-    document.cookie = name + "=" + (value || "") + expires + "; path=/";
-}
-
 async function checkLogin() {
     await waitForApi();
 
-    const session = getCookie('sessionToken');
-    if (session) {
-        try {
-            const response = await fetch(api + '/account', {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'authorization': session
-                },
-            });
+    try {
+        const response = await fetch(api + '/account', {
+            method: 'GET',
+            credentials: 'include',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+        });
 
-            if (response.ok) {
-                const user = await response.json();
-
-                return user.data;
-            } else {
-                logout();
-            }
-        } catch (err) {
-            console.error('Error checking token:', err);
+        if (response.ok) {
+            const user = await response.json();
+            return user.data;
         }
+    } catch (err) {
+        console.error('Error checking token:', err);
     }
 }
 
 async function logout(deletedAccount) {
     if (deletedAccount !== true) {
-        await fetch(api + '/account/logout', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'authorization': getCookie('sessionToken')
-            },
-        });
+        try {
+            await fetch(api + '/account/logout', {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+            });
+        } catch (err) {
+            console.error('Error logging out:', err);
+        }
     }
 
-    document.cookie = 'sessionToken=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+    document.cookie = 'sessionToken=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; SameSite=Lax;';
     window.location.href = deletedAccount ? '/' : '/auth';
 }
 
@@ -103,9 +84,9 @@ async function fetchPublicUserData() {
     const response = user && !publicUser.public
         ? await fetch(api + '/library/user/' + username, {
             method: 'GET',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
         })
         : await fetch(api + '/library/user/' + username);
@@ -141,17 +122,22 @@ function showNotification(message, type = 'info', progress = null) {
         error: 'bg-red-600 text-white'
     };
 
-    message = message.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const displayMessage = progress !== null ? `${message} (${progress.toFixed(2)}%)` : message;
 
-    if (progress !== null) {
-        message += ` (${progress.toFixed(2)}%)`;
-    }
+    notification.className = `${baseClasses} ${typeClasses[type] || typeClasses.info} translate-y-4 opacity-0`;
+    notification.textContent = '';
 
-    notification.className = `${baseClasses} ${typeClasses[type]} translate-y-4 opacity-0`;
-    notification.innerHTML = `
-        <span class="flex-1">${message}</span>
-        <button class="ml-4 text-lg font-bold focus:outline-hidden" onclick="this.parentElement.remove()">×</button>
-    `;
+    const messageSpan = document.createElement('span');
+    messageSpan.className = 'flex-1';
+    messageSpan.textContent = displayMessage;
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'ml-4 text-lg font-bold focus:outline-hidden';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => notification.remove());
+
+    notification.appendChild(messageSpan);
+    notification.appendChild(closeBtn);
 
     progressBar.className = 'progress-bar absolute bottom-0 left-0 w-full h-1 bg-opacity-50';
     progressElement.className = 'progress h-full bg-white transition-all duration-[5000ms] ease-linear';
@@ -180,9 +166,9 @@ async function displayUser(userInfo = true, bypassCache = false) {
     try {
         const user = await fetch(api + '/account', {
             method: 'GET',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
         });
         const { data: userData } = await user.json();

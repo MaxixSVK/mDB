@@ -14,7 +14,7 @@ module.exports = function (pool) {
                 return res.empty();
             }
 
-            if (userData.public || req.userId == userData.id) {
+            if (userData.public || Number(req.userId) === Number(userData.id)) {
                 const seriesList = await conn.query('SELECT series_id FROM series WHERE user_id = ?', [userData.id]);
                 userData.series = seriesList.map(series => series.series_id);
 
@@ -35,6 +35,15 @@ module.exports = function (pool) {
         try {
             conn = await pool.getConnection();
             const { user_id, search } = req.params;
+
+            const [targetUser] = await conn.query('SELECT id, public FROM users WHERE id = ?', [user_id]);
+            if (!targetUser) {
+                return res.empty();
+            }
+            if (!targetUser.public && Number(req.userId) !== Number(targetUser.id)) {
+                return res.restricted();
+            }
+
             const query = `
             SELECT series.series_id, books.book_id, chapters.chapter_id
             FROM series
@@ -45,13 +54,8 @@ module.exports = function (pool) {
             ORDER BY series.series_id, books.book_id, chapters.chapter_id;
             `;
             
-            let searchTerm = "%" + search + "%";
+            const searchTerm = "%" + search + "%";
             const data = await conn.query(query, [searchTerm, searchTerm, searchTerm, searchTerm, user_id]);
-
-            const [{ public }] = await conn.query('SELECT public FROM users WHERE id = ?', [user_id]);
-            if (!public && req.userId != user_id) {
-                return res.restricted();
-            }
 
             const seriesMap = new Map();
             for (const row of data) {
@@ -93,8 +97,8 @@ module.exports = function (pool) {
                 return res.empty();
             }
 
-            const [{ public }] = await conn.query('SELECT public FROM users WHERE id = ?', [seriesData.user_id]);
-            if (!public && req.userId !== seriesData.user_id) {
+            const [owner] = await conn.query('SELECT public FROM users WHERE id = ?', [seriesData.user_id]);
+            if (!owner || (!owner.public && Number(req.userId) !== Number(seriesData.user_id))) {
                 return res.restricted();
             }
 
@@ -119,8 +123,8 @@ module.exports = function (pool) {
                 return res.empty();
             }
 
-            const [{ public }] = await conn.query('SELECT public FROM users WHERE id = ?', [bookData.user_id]);
-            if (!public && req.userId !== bookData.user_id) {
+            const [owner] = await conn.query('SELECT public FROM users WHERE id = ?', [bookData.user_id]);
+            if (!owner || (!owner.public && Number(req.userId) !== Number(bookData.user_id))) {
                 return res.restricted();
             }
 
@@ -145,8 +149,8 @@ module.exports = function (pool) {
                 return res.empty();
             }
 
-            const [{ public }] = await conn.query('SELECT public FROM users WHERE id = ?', [data.user_id]);
-            if (!public && req.userId !== data.user_id) {
+            const [owner] = await conn.query('SELECT public FROM users WHERE id = ?', [data.user_id]);
+            if (!owner || (!owner.public && Number(req.userId) !== Number(data.user_id))) {
                 return res.restricted();
             }
 
@@ -168,8 +172,8 @@ module.exports = function (pool) {
                 return res.empty();
             }
 
-            const [{ public }] = await conn.query('SELECT public FROM users WHERE id = ?', [data.user_id]);
-            if (!public && req.userId !== data.user_id) {
+            const [owner] = await conn.query('SELECT public FROM users WHERE id = ?', [data.user_id]);
+            if (!owner || (!owner.public && Number(req.userId) !== Number(data.user_id))) {
                 return res.restricted();
             }
 

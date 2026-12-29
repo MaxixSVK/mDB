@@ -1,7 +1,10 @@
-async function getUserFiles(userId, pool) {
-    let conn;
+async function getUserFiles(userId, pool, existingConn = null) {
+    const ownConn = !existingConn;
+    let conn = existingConn;
     try {
-        conn = await pool.getConnection();
+        if (ownConn) {
+            conn = await pool.getConnection();
+        }
         const rows = await conn.query(
             `SELECT 
                 u.pfp,
@@ -12,10 +15,8 @@ async function getUserFiles(userId, pool) {
             [userId, userId, userId]
         );
         return rows[0];
-    } catch (err) {
-        throw err;
     } finally {
-        if (conn) conn.release();
+        if (ownConn && conn) conn.release();
     }
 }
 

@@ -61,9 +61,9 @@ function fetchMainData() {
     (user && !publicUser.public
         ? fetch(api + '/stats/' + publicUser.id, {
             method: 'GET',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
         })
         : fetch(api + '/stats/' + publicUser.id))
@@ -277,9 +277,9 @@ function fetchSeriesList() {
         user && !publicUser.public
             ? fetch(api + '/library/series/' + seriesId, {
                 method: 'GET',
+                credentials: 'include',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': getCookie('sessionToken')
+                    'Content-Type': 'application/json'
                 },
             }).then(response => response.json()).then(response => response.data)
             : fetch(api + '/library/series/' + seriesId).then(response => response.json()).then(response => response.data)
@@ -463,8 +463,16 @@ function renderSeries(series, targetFormat, prependToList = false, onCancel = nu
             defaultOption.disabled = true;
             authorInput.appendChild(defaultOption);
 
-            const authorPromises = authors.map(async authorId => fetch(api + '/library/author/' + authorId)
-                .then(response => response.json().then(response => response.data)));
+            const authorPromises = authors.map(authorId => (user && !publicUser.public
+                ? fetch(api + '/library/author/' + authorId, {
+                    method: 'GET',
+                    credentials: 'include',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                })
+                : fetch(api + '/library/author/' + authorId)
+            ).then(response => response.json()).then(response => response.data));
             const authorDetails = await Promise.all(authorPromises);
 
             authorDetails.forEach(author => {
@@ -543,9 +551,9 @@ function renderSeries(series, targetFormat, prependToList = false, onCancel = nu
 
                 const response = await fetch(api + '/library/manage/new/series', {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': getCookie('sessionToken')
+                        'Content-Type': 'application/json'
                     },
                     body: JSON.stringify(data)
                 });
@@ -846,9 +854,9 @@ function renderSeries(series, targetFormat, prependToList = false, onCancel = nu
                     if (Object.keys(data).length > 0) {
                         const response = await fetch(api + '/library/manage/update/series/' + series.series_id, {
                             method: 'PUT',
+                            credentials: 'include',
                             headers: {
-                                'Content-Type': 'application/json',
-                                'Authorization': getCookie('sessionToken')
+                                'Content-Type': 'application/json'
                             },
                             body: JSON.stringify(data)
                         });
@@ -892,9 +900,7 @@ function renderSeries(series, targetFormat, prependToList = false, onCancel = nu
                 try {
                     const response = await fetch(api + '/library/manage/delete/series/' + series.series_id, {
                         method: 'DELETE',
-                        headers: {
-                            'Authorization': getCookie('sessionToken')
-                        }
+                        credentials: 'include'
                     });
                     const responseData = await response.json();
 
@@ -986,7 +992,7 @@ async function uploadSeriesCoverImage(file, seriesId) {
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', cdn + '/library/upload', true);
-        xhr.setRequestHeader('Authorization', getCookie('sessionToken'));
+        xhr.withCredentials = true;
 
         xhr.addEventListener('load', () => {
             if (xhr.status >= 200 && xhr.status < 300) {
@@ -1019,7 +1025,7 @@ async function uploadBookCoverImage(file, bookId) {
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', cdn + '/library/upload', true);
-        xhr.setRequestHeader('Authorization', getCookie('sessionToken'));
+        xhr.withCredentials = true;
 
         xhr.addEventListener('load', () => {
             if (xhr.status >= 200 && xhr.status < 300) {
@@ -1079,9 +1085,9 @@ function getBookList(series) {
         const bookData = await (user && !publicUser.public
             ? fetch(api + '/library/book/' + bookId, {
                 method: 'GET',
+                credentials: 'include',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': getCookie('sessionToken')
+                    'Content-Type': 'application/json'
                 },
             })
             : fetch(api + '/library/book/' + bookId)
@@ -1100,7 +1106,7 @@ function getBookList(series) {
             renderNoBook(booksList);
             return;
         }
-        bookData.sort((a, b) => a.started_reading.localeCompare(b.started_reading));
+        bookData.sort((a, b) => (a.started_reading || '').localeCompare(b.started_reading || ''));
         bookData.forEach(book => renderBook(series, book));
     });
 }
@@ -1171,14 +1177,13 @@ function renderBook(series, book) {
 }
 
 async function fetchBookDetails(series, book) {
-    console.log(series, book);
     let chapters = await Promise.all(
         book.chapters.map(chapterId => (user && !publicUser.public
             ? fetch(api + '/library/chapter/' + chapterId, {
                 method: 'GET',
+                credentials: 'include',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': getCookie('sessionToken')
+                    'Content-Type': 'application/json'
                 },
             })
             : fetch(api + '/library/chapter/' + chapterId)
@@ -1188,16 +1193,16 @@ async function fetchBookDetails(series, book) {
     const author = await (user && !publicUser.public
         ? fetch(api + '/library/author/' + series.author_id, {
             method: 'GET',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
         })
         : fetch(api + '/library/author/' + series.author_id)
     ).then(response => response.json()).then(response => response.data);
 
-    series.author_name = author.name || 'Unknown';
-    chapters.sort((a, b) => a.date.localeCompare(b.date));
+    series.author_name = author?.name || 'Unknown';
+    chapters.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
     renderBookDetails(series, book, chapters);
 }
@@ -1723,9 +1728,9 @@ function renderNewBook(series, book = null, existingChapters = []) {
                     changedBookData.name = title;
                     const bookResponse = await fetch(api + '/library/manage/update/book/' + book.book_id, {
                         method: 'PUT',
+                        credentials: 'include',
                         headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': getCookie('sessionToken')
+                            'Content-Type': 'application/json'
                         },
                         body: JSON.stringify(changedBookData)
                     });
@@ -1738,9 +1743,9 @@ function renderNewBook(series, book = null, existingChapters = []) {
             } else {
                 const bookResponse = await fetch(api + '/library/manage/new/book', {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': getCookie('sessionToken')
+                        'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ ...bookData, series_id: series.series_id })
                 });
@@ -1764,7 +1769,7 @@ function renderNewBook(series, book = null, existingChapters = []) {
                 const chapterId = removedChapterIds[index];
                 const response = await fetch(api + '/library/manage/delete/chapter/' + chapterId, {
                     method: 'DELETE',
-                    headers: { 'Authorization': getCookie('sessionToken') }
+                    credentials: 'include'
                 });
                 const responseData = await response.json();
                 if (!response.ok) {
@@ -1778,9 +1783,9 @@ function renderNewBook(series, book = null, existingChapters = []) {
                     if (chapter.name === chapter.originalName && chapter.date === chapter.originalDate) continue;
                     const response = await fetch(api + '/library/manage/update/chapter/' + chapter.id, {
                         method: 'PUT',
+                        credentials: 'include',
                         headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': getCookie('sessionToken')
+                            'Content-Type': 'application/json'
                         },
                         body: JSON.stringify({ name: chapter.name, date: chapter.date })
                     });
@@ -1793,9 +1798,9 @@ function renderNewBook(series, book = null, existingChapters = []) {
                 } else {
                     const response = await fetch(api + '/library/manage/new/chapter', {
                         method: 'POST',
+                        credentials: 'include',
                         headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': getCookie('sessionToken')
+                            'Content-Type': 'application/json'
                         },
                         body: JSON.stringify({
                             book_id: savedBookId,
@@ -1843,9 +1848,7 @@ function renderNewBook(series, book = null, existingChapters = []) {
             try {
                 const response = await fetch(api + '/library/manage/delete/book/' + book.book_id, {
                     method: 'DELETE',
-                    headers: {
-                        'Authorization': getCookie('sessionToken')
-                    }
+                    credentials: 'include'
                 });
                 const responseData = await response.json();
 
@@ -1893,13 +1896,13 @@ function setupSearch() {
 
 function performSearch(searchTerm) {
     (user && !publicUser.public
-        ? fetch(api + '/library/user/search/' + publicUser.id + '/' + searchTerm, {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
-            },
-        })
+            ? fetch(api + '/library/user/search/' + publicUser.id + '/' + searchTerm, {
+                method: 'GET',
+                credentials: 'include',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+            })
         : fetch(api + '/library/user/search/' + publicUser.id + '/' + searchTerm))
         .then(response => response.json())
         .then(search => {
@@ -1919,13 +1922,13 @@ function fetchSearchSeries(searchResults) {
         const [series_id, booksArr] = seriesArr;
 
         (user && !publicUser.public
-            ? fetch(api + '/library/series/' + series_id, {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': getCookie('sessionToken')
-                },
-            })
+                ? fetch(api + '/library/series/' + series_id, {
+                    method: 'GET',
+                    credentials: 'include',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                })
             : fetch(api + '/library/series/' + series_id))
             .then(response => response.json())
             .then(response => response.data)

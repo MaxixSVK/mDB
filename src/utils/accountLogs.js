@@ -1,15 +1,16 @@
-async function newAccountLog(userId, type, success, ipAddress, userAgent, pool) {
-    let conn;
+async function newAccountLog(userId, type, success, ipAddress, userAgent, pool, existingConn = null) {
+    const ownConn = !existingConn;
+    let conn = existingConn;
     try {
-        conn = await pool.getConnection();
+        if (ownConn) {
+            conn = await pool.getConnection();
+        }
         await conn.query(
             'INSERT INTO account_logs (user_id, type, success, ip_address, user_agent) VALUES (?, ?, ?, ?, ?)',
             [userId, type, success, ipAddress, userAgent]
         );
-    } catch (err) {
-        throw err;
     } finally {
-        if (conn) conn.release();
+        if (ownConn && conn) conn.release();
     }
 }
 

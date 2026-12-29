@@ -41,25 +41,31 @@ async function showPublicUsers(data) {
     userHeadElement.appendChild(title);
     userHeadElement.appendChild(usersGridElement);
 
-    for (const publicUser of data) {
-        await createUserCard(publicUser);
+    const cardEntries = await Promise.all(
+        data.map(async (publicUser) => {
+            let stats = null;
+            try {
+                const statsResponse = await fetch(api + '/stats/' + publicUser.id);
+                if (statsResponse.ok) {
+                    const statsResult = await statsResponse.json();
+                    stats = statsResult.data;
+                }
+            } catch (error) {
+                console.error(`Error fetching stats for user ${publicUser.id}:`, error);
+            }
+            return { publicUser, stats };
+        })
+    );
+
+    for (const { publicUser, stats } of cardEntries) {
+        createUserCard(publicUser, stats);
     }
 }
 
-async function createUserCard(cardUser) {
+function createUserCard(cardUser, stats) {
+    const safeStats = stats || { series: 0, book: 0, chapter: 0, manga: 0, lightNovel: 0 };
     const card = document.createElement("div");
     card.className = "bg-[#2A2A2A] rounded-lg p-4 transition duration-300 my-4";
-
-    let stats = null;
-    try {
-        const statsResponse = await fetch(api + '/stats/' + cardUser.id);
-        if (statsResponse.ok) {
-            const statsResult = await statsResponse.json().then(response => response.data);
-            stats = statsResult
-        }
-    } catch (error) {
-        console.error(`Error fetching stats for user ${cardUser.id}:`, error);
-    }
 
     const hasProfilePicture = cardUser.pfp ? true : false;
 
@@ -118,9 +124,9 @@ async function createUserCard(cardUser) {
 
     const primaryStatsGrid = document.createElement('div');
     primaryStatsGrid.className = 'grid grid-cols-3 gap-2 mb-4';
-    primaryStatsGrid.appendChild(createStatItem(stats.series, 'Series', 'text-lg font-bold text-white'));
-    primaryStatsGrid.appendChild(createStatItem(stats.books, 'Books', 'text-lg font-bold text-white'));
-    primaryStatsGrid.appendChild(createStatItem(stats.chapters, 'Chapters', 'text-lg font-bold text-white'));
+    primaryStatsGrid.appendChild(createStatItem(safeStats.series, 'Series', 'text-lg font-bold text-white'));
+    primaryStatsGrid.appendChild(createStatItem(safeStats.book, 'Books', 'text-lg font-bold text-white'));
+    primaryStatsGrid.appendChild(createStatItem(safeStats.chapter, 'Chapters', 'text-lg font-bold text-white'));
 
     const secondaryStatsGrid = document.createElement('div');
     secondaryStatsGrid.className = 'flex gap-2 mb-4';
@@ -129,7 +135,7 @@ async function createUserCard(cardUser) {
     mangaStat.className = 'flex-1 text-center bg-[#1F1F1F] p-2 rounded';
     const mangaValue = document.createElement('div');
     mangaValue.className = 'text-sm font-bold text-[#FFA500]';
-    mangaValue.textContent = String(stats.manga || 0);
+    mangaValue.textContent = String(safeStats.manga || 0);
     const mangaLabel = document.createElement('div');
     mangaLabel.className = 'text-xs text-gray-400';
     mangaLabel.textContent = 'Manga';
@@ -140,7 +146,7 @@ async function createUserCard(cardUser) {
     lightNovelStat.className = 'flex-1 text-center bg-[#1F1F1F] p-2 rounded';
     const lightNovelValue = document.createElement('div');
     lightNovelValue.className = 'text-sm font-bold text-[#FFA500]';
-    lightNovelValue.textContent = String(stats.lightNovel || 0);
+    lightNovelValue.textContent = String(safeStats.lightNovel || 0);
     const lightNovelLabel = document.createElement('div');
     lightNovelLabel.className = 'text-xs text-gray-400';
     lightNovelLabel.textContent = 'Light Novels';

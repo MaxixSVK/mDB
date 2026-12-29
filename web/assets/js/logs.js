@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
     if (!user) {
         window.location.href = '/about';
+        return;
     }
 
     logsLimit = 10;
@@ -29,12 +30,11 @@ function addEventListeners() {
 
 async function fetchLogs() {
     try {
-        const session = getCookie('sessionToken');
         const response = await fetch(api + '/library/manage/logs?limit=' + logsLimit + '&offset=' + logsOffset, {
             method: 'GET',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'authorization': session
+                'Content-Type': 'application/json'
             },
         });
 
@@ -63,11 +63,10 @@ function displayLogs(logs) {
 
 function displayNoResults() {
     const logsContainer = document.getElementById('logs');
-    logsContainer.innerHTML += `
-        <div class="p-4 bg-[#1F1F1F] mx-4 rounded-md text-white text-center mb-4">
-            End of logs
-        </div>
-    `;
+    const notice = document.createElement('div');
+    notice.className = 'p-4 bg-[#1F1F1F] mx-4 rounded-md text-white text-center mb-4';
+    notice.textContent = 'End of logs';
+    logsContainer.appendChild(notice);
     document.getElementById('load-more').classList.add('hidden');
 }
 
@@ -75,18 +74,33 @@ function createLogElement(log) {
     const logElement = document.createElement('div');
     logElement.className = 'bg-[#1F1F1F] p-6 rounded-lg shadow-md mb-4 mx-4';
 
-    const changeTypeColor = getChangeTypeColor(log.change_type);
+    const header = document.createElement('div');
+    header.className = 'flex items-center mb-2';
 
-    logElement.innerHTML = `
-        <div class="flex items-center mb-2">
-            <span class="font-bold ${changeTypeColor}">${log.change_type.toUpperCase()} <span class="text-gray-400">entry in ${log.resource_type.toUpperCase()}</span></span>
-        </div>
-        ${log.change_type !== 'new' ? createDataElement(log.old_data) : ''}
-        ${log.change_type !== 'delete' ? createDataElement(log.new_data) : ''}
-        <div class="text-gray-400">
-            ${new Date(log.created_at).toLocaleString()}
-        </div>
-    `;
+    const changeLabel = document.createElement('span');
+    changeLabel.className = `font-bold ${getChangeTypeColor(log.change_type)}`;
+    changeLabel.textContent = `${String(log.change_type || '').toUpperCase()} `;
+
+    const resourceLabel = document.createElement('span');
+    resourceLabel.className = 'text-gray-400';
+    resourceLabel.textContent = `entry in ${String(log.resource_type || '').toUpperCase()}`;
+
+    changeLabel.appendChild(resourceLabel);
+    header.appendChild(changeLabel);
+    logElement.appendChild(header);
+
+    if (log.change_type !== 'new' && log.old_data !== null && log.old_data !== undefined) {
+        logElement.appendChild(createDataElement(log.old_data));
+    }
+    if (log.change_type !== 'delete' && log.new_data !== null && log.new_data !== undefined) {
+        logElement.appendChild(createDataElement(log.new_data));
+    }
+
+    const timestamp = document.createElement('div');
+    timestamp.className = 'text-gray-400';
+    timestamp.textContent = new Date(log.created_at).toLocaleString();
+    logElement.appendChild(timestamp);
+
     return logElement;
 }
 
@@ -98,6 +112,8 @@ function getChangeTypeColor(changeType) {
             return 'text-yellow-500';
         case 'delete':
             return 'text-red-500';
+        default:
+            return 'text-gray-300';
     }
 }
 
@@ -106,26 +122,42 @@ function formatDate(dateString) {
 }
 
 function createDataElement(data) {
-    const formattedData = { ...data };
-    if (formattedData.started_reading) formattedData.started_reading = formatDate(formattedData.started_reading);
-    if (formattedData.ended_reading) formattedData.ended_reading = formatDate(formattedData.ended_reading);
-    if (formattedData.date) formattedData.date = formatDate(formattedData.date);
+    let parsedData = data;
+    if (typeof parsedData === 'string') {
+        try {
+            parsedData = JSON.parse(parsedData);
+        } catch {
+            // Leave raw string as-is
+        }
+    }
 
-    return `
-        <div class="text-white mb-2 overflow-x-auto">
-            <pre class="bg-[#2A2A2A] p-2 rounded-sm whitespace-pre-wrap md:whitespace-pre">${JSON.stringify(formattedData, null, 2)}</pre>
-        </div>
-    `;
+    const formattedData = parsedData && typeof parsedData === 'object' ? { ...parsedData } : parsedData;
+    if (formattedData && typeof formattedData === 'object') {
+        if (formattedData.started_reading) formattedData.started_reading = formatDate(formattedData.started_reading);
+        if (formattedData.ended_reading) formattedData.ended_reading = formatDate(formattedData.ended_reading);
+        if (formattedData.date) formattedData.date = formatDate(formattedData.date);
+    }
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'text-white mb-2 overflow-x-auto';
+
+    const pre = document.createElement('pre');
+    pre.className = 'bg-[#2A2A2A] p-2 rounded-sm whitespace-pre-wrap md:whitespace-pre';
+    pre.textContent = typeof formattedData === 'string'
+        ? formattedData
+        : JSON.stringify(formattedData, null, 2);
+
+    wrapper.appendChild(pre);
+    return wrapper;
 }
 
 async function downloadLogs() {
     try {
-        const session = getCookie('sessionToken');
         const response = await fetch(api + '/library/manage/logs?all=true', {
             method: 'GET',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'authorization': session
+                'Content-Type': 'application/json'
             },
         });
         if (!response.ok) {

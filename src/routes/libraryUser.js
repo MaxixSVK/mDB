@@ -27,6 +27,38 @@ module.exports = function (pool) {
         chapter: ['name', 'date']
     };
 
+    const VALID_FORMATS = new Set(['lightNovel', 'manga']);
+    const VALID_STATUSES = new Set(['reading', 'finished', 'stopped', 'paused']);
+
+    function validateFieldValue(key, value) {
+        if (value === '' || value === null) return null;
+
+        if (key === 'name') {
+            if (typeof value !== 'string' || !value.trim() || value.trim().length > 255) {
+                return 'Name must be a non-empty string up to 255 characters';
+            }
+        } else if (key === 'current_page' || key === 'total_pages') {
+            const num = Number(value);
+            if (!Number.isInteger(num) || num < 0) {
+                return `${key} must be a non-negative integer`;
+            }
+        } else if (key === 'isbn') {
+            if (typeof value !== 'string' || value.trim().length > 13) {
+                return 'ISBN must be a string up to 13 characters';
+            }
+        } else if (key === 'format' && !VALID_FORMATS.has(value)) {
+            return 'Invalid series format';
+        } else if (key === 'status' && !VALID_STATUSES.has(value)) {
+            return 'Invalid series status';
+        } else if (key === 'img') {
+            if (typeof value !== 'boolean' && value !== 0 && value !== 1) {
+                return 'img must be a boolean';
+            }
+        }
+
+        return null;
+    }
+
     router.post('/new/:type', async (req, res, next) => {
         let conn;
         try {
@@ -53,19 +85,31 @@ module.exports = function (pool) {
                     return res.error(400, `Invalid field: ${key}`);
                 }
                 if (value !== '') {
+                    const validationError = validateFieldValue(key, value);
+                    if (validationError) {
+                        return res.error(400, validationError);
+                    }
                     columns.push(conn.escapeId(key));
                     placeholders.push('?');
-                    params.push(value);
+                    params.push(typeof value === 'string' && key === 'name' ? value.trim() : value);
                     hasValidField = true;
                 }
             }
 
-            if (type !== 'series') {
+            if (type === 'series') {
+                const [authorData] = await conn.query(
+                    'SELECT author_id FROM authors WHERE author_id = ? AND user_id = ?',
+                    [data.author_id, req.userId]
+                );
+                if (!authorData) {
+                    return res.error(400, `Cannot find authors with id ${data.author_id} for user ${req.userId}`);
+                }
+            } else {
                 const parentKey = type === 'book' ? 'series_id' : 'book_id';
                 const parentId = data[parentKey];
                 const parentTable = type === 'book' ? 'series' : 'books';
 
-                const parentDataQuery = `SELECT * FROM ${conn.escapeId(parentTable)} WHERE ${conn.escapeId(parentKey)} = ? AND user_id = ?`;
+                const parentDataQuery = `SELECT ${conn.escapeId(parentKey)} FROM ${conn.escapeId(parentTable)} WHERE ${conn.escapeId(parentKey)} = ? AND user_id = ?`;
                 const [parentData] = await conn.query(parentDataQuery, [parentId, req.userId]);
                 if (!parentData) {
                     return res.error(400, `Cannot find ${parentTable} with id ${parentId} for user ${req.userId}`);
@@ -83,7 +127,7 @@ module.exports = function (pool) {
                     [result.insertId, req.userId]
                 );
 
-                await newlibraryLog(req.userId, 'new', tableName, result.insertId, null, JSON.stringify(newDbData), pool);
+                await newlibraryLog(req.userId, 'new', tableName, result.insertId, null, newDbData, pool, conn);
                 res.success(newDbData, 'Entry created successfully');
             } else {
                 return res.error(400, 'No valid fields');
@@ -120,11 +164,19 @@ module.exports = function (pool) {
                 if (!allowedFields.includes(key)) {
                     return res.error(400, `Invalid field: ${key}`);
                 }
-                sql += `${conn.escapeId(key)} = ${value !== '' ? '?' : 'NULL'}, `;
-                if (value !== '') {
-                    params.push(value);
-                    hasValidField = true;
+                if (value !== '' && value !== null) {
+                    const validationError = validateFieldValue(key, value);
+                    if (validationError) {
+                        return res.error(400, validationError);
+                    }
+                } else if (key === 'name' || key === 'author_id' || key === 'format' || key === 'status') {
+                    return res.error(400, `${key} cannot be empty`);
                 }
+                sql += `${conn.escapeId(key)} = ${value !== '' && value !== null ? '?' : 'NULL'}, `;
+                if (value !== '' && value !== null) {
+                    params.push(typeof value === 'string' && key === 'name' ? value.trim() : value);
+                }
+                hasValidField = true;
             }
 
             sql = sql.slice(0, -2);
@@ -132,6 +184,16 @@ module.exports = function (pool) {
             params.push(id, req.userId);
 
             if (hasValidField) {
+                if (type === 'series' && Object.prototype.hasOwnProperty.call(data, 'author_id')) {
+                    const [authorData] = await conn.query(
+                        'SELECT author_id FROM authors WHERE author_id = ? AND user_id = ?',
+                        [data.author_id, req.userId]
+                    );
+                    if (!authorData) {
+                        return res.error(400, `Cannot find authors with id ${data.author_id} for user ${req.userId}`);
+                    }
+                }
+
                 const oldDbDataQuery = `SELECT * FROM ${conn.escapeId(tableName)} WHERE ${conn.escapeId(primaryKey)} = ? AND user_id = ?`;
                 const [oldDbData] = await conn.query(oldDbDataQuery, [id, req.userId]);
 
@@ -145,10 +207,10 @@ module.exports = function (pool) {
                 const [newDbData] = await conn.query(newDbDataQuery, [id, req.userId]);
 
                 if ((type === 'series' || type === 'book') && oldDbData.img === 1 && newDbData.img === 0) {
-                    removeLibraryImage(req.userId, type, id, pool);
+                    await removeLibraryImage(req.userId, type, id, pool, conn);
                 }
 
-                await newlibraryLog(req.userId, 'update', tableName, id, JSON.stringify(oldDbData), JSON.stringify(newDbData), pool);
+                await newlibraryLog(req.userId, 'update', tableName, id, oldDbData, newDbData, pool, conn);
                 res.success(newDbData, 'Entry updated successfully');
             } else {
                 return res.error(400, 'No valid fields');
@@ -162,6 +224,8 @@ module.exports = function (pool) {
 
     router.delete('/delete/:type/:id', async (req, res, next) => {
         let conn;
+        let inTransaction = false;
+        const imagesToRemove = [];
         try {
             conn = await pool.getConnection();
             const { type, id } = req.params;
@@ -172,22 +236,34 @@ module.exports = function (pool) {
             }
             const primaryKey = `${type}_id`;
 
+            await conn.beginTransaction();
+            inTransaction = true;
+
             const dbDataQuery = `SELECT * FROM ${conn.escapeId(tableName)} WHERE ${conn.escapeId(primaryKey)} = ? AND user_id = ?`;
             const [dbData] = await conn.query(dbDataQuery, [id, req.userId]);
             if (!dbData) {
+                await conn.rollback();
+                inTransaction = false;
                 return res.error(400, 'Entry does not exist');
             }
 
-            if ((type === 'series' || type === 'book')) {
-                if (dbData.img === 1) removeLibraryImage(req.userId, type, id, pool);
+            if (type === 'series' || type === 'book') {
+                if (dbData.img === 1) {
+                    imagesToRemove.push({ type, id });
+                }
 
-                const chapters = await conn.query(
-                    `SELECT chapters.* FROM chapters JOIN books ON chapters.book_id = books.book_id WHERE books.series_id = ? AND books.user_id = ? AND chapters.user_id = ?;`,
-                    [id, req.userId, req.userId]
-                );
+                const chapters = type === 'series'
+                    ? await conn.query(
+                        `SELECT chapters.* FROM chapters JOIN books ON chapters.book_id = books.book_id WHERE books.series_id = ? AND books.user_id = ? AND chapters.user_id = ?`,
+                        [id, req.userId, req.userId]
+                    )
+                    : await conn.query(
+                        `SELECT * FROM chapters WHERE book_id = ? AND user_id = ?`,
+                        [id, req.userId]
+                    );
 
                 for (const chapter of chapters) {
-                    await newlibraryLog(req.userId, 'delete', 'chapters', chapter.chapter_id, JSON.stringify(chapter), null, pool);
+                    await newlibraryLog(req.userId, 'delete', 'chapters', chapter.chapter_id, chapter, null, pool, conn);
                 }
 
                 if (type === 'series') {
@@ -197,8 +273,10 @@ module.exports = function (pool) {
                     );
 
                     for (const book of books) {
-                        if (book.img === 1) removeLibraryImage(req.userId, 'book', book.book_id, pool);
-                        await newlibraryLog(req.userId, 'delete', 'books', book.book_id, JSON.stringify(book), null, pool);
+                        if (book.img === 1) {
+                            imagesToRemove.push({ type: 'book', id: book.book_id });
+                        }
+                        await newlibraryLog(req.userId, 'delete', 'books', book.book_id, book, null, pool, conn);
                     }
                 }
             }
@@ -208,9 +286,17 @@ module.exports = function (pool) {
                 [id, req.userId]
             );
 
-            await newlibraryLog(req.userId, 'delete', tableName, id, JSON.stringify(dbData), null, pool);
+            await newlibraryLog(req.userId, 'delete', tableName, id, dbData, null, pool, conn);
+            await conn.commit();
+            inTransaction = false;
+
+            for (const image of imagesToRemove) {
+                await removeLibraryImage(req.userId, image.type, image.id, pool, conn);
+            }
+
             res.success(dbData, 'Entry deleted successfully');
         } catch (err) {
+            if (conn && inTransaction) await conn.rollback();
             next(err);
         } finally {
             if (conn) conn.release();
@@ -220,11 +306,17 @@ module.exports = function (pool) {
     router.post('/author/new', async (req, res, next) => {
         let conn;
         try {
-            conn = await pool.getConnection();
             const { name, bio } = req.body;
+            if (typeof name !== 'string' || !name.trim() || name.trim().length > 255) {
+                return res.error(400, 'Author name must be a non-empty string up to 255 characters');
+            }
+            if (bio !== undefined && bio !== null && typeof bio !== 'string') {
+                return res.error(400, 'Author bio must be a string');
+            }
 
+            conn = await pool.getConnection();
             const sql = `INSERT INTO authors (user_id, name, bio) VALUES (?, ?, ?)`;
-            const params = [req.userId, name, bio || null];
+            const params = [req.userId, name.trim(), bio ? bio.trim() : null];
 
             const result = await conn.query(sql, params);
             const [newDbData] = await conn.query(
@@ -232,7 +324,7 @@ module.exports = function (pool) {
                 [result.insertId, req.userId]
             );
 
-            await newlibraryLog(req.userId, 'new', 'authors', result.insertId, null, JSON.stringify(newDbData), pool);
+            await newlibraryLog(req.userId, 'new', 'authors', result.insertId, null, newDbData, pool, conn);
             res.success(newDbData, 'Entry created successfully');
         } catch (err) {
             next(err);
@@ -245,7 +337,7 @@ module.exports = function (pool) {
         let conn;
         try {
             conn = await pool.getConnection();
-            const { limit = 10, offset = 0, all = 'false', format = 'file' } = req.query;
+            const { limit = 10, offset = 0, all = 'false' } = req.query;
 
             let sql;
             let params;
@@ -254,8 +346,13 @@ module.exports = function (pool) {
                 sql = `SELECT * FROM library_logs WHERE user_id = ? ORDER BY created_at DESC`;
                 params = [req.userId];
             } else {
+                const parsedLimit = Number.parseInt(limit, 10);
+                const parsedOffset = Number.parseInt(offset, 10);
+                const safeLimit = Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 10;
+                const safeOffset = Number.isInteger(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+
                 sql = `SELECT * FROM library_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`;
-                params = [req.userId, parseInt(limit), parseInt(offset)];
+                params = [req.userId, safeLimit, safeOffset];
             }
 
             const logs = await conn.query(sql, params);
@@ -263,7 +360,7 @@ module.exports = function (pool) {
         } catch (err) {
             next(err);
         } finally {
-            if (conn) conn.end();
+            if (conn) conn.release();
         }
     });
 

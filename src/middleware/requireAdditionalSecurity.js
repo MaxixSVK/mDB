@@ -16,6 +16,10 @@ const requireAdditionalSecurity = (pool) => {
                 [req.userId]
             );
 
+            if (!user) {
+                return res.error(401, 'Invalid session');
+            }
+
             const isPasswordValid = await bcrypt.compare(password, user.password_hash);
             if (!isPasswordValid) {
                 return res.error(401, 'Invalid password');

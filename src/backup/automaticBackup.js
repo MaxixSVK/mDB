@@ -16,25 +16,29 @@ function enqueueWork(work) {
 
 async function tieredBackupCleanup(backupDir, backupType) {
     try {
-        if (!fs.existsSync(backupDir)) {
+        try {
+            await fs.promises.access(backupDir);
+        } catch {
             return;
         }
 
-        const files = fs.readdirSync(backupDir);
-        const backupFiles = files
-            .filter(file => 
-                file.startsWith(`mdb-${backupType.toLowerCase()}-backup-`) && 
-                (file.endsWith('.sql') || file.endsWith('.zip'))
-            )
-            .map(file => {
+        const files = await fs.promises.readdir(backupDir);
+        const candidateFiles = files.filter(file =>
+            file.startsWith(`mdb-${backupType.toLowerCase()}-backup-`) &&
+            (file.endsWith('.sql') || file.endsWith('.zip'))
+        );
+
+        const backupFiles = (await Promise.all(
+            candidateFiles.map(async file => {
                 const filePath = path.join(backupDir, file);
+                const stats = await fs.promises.stat(filePath);
                 return {
                     name: file,
                     path: filePath,
-                    mtime: fs.statSync(filePath).mtime
+                    mtime: stats.mtime
                 };
             })
-            .sort((a, b) => b.mtime - a.mtime);
+        )).sort((a, b) => b.mtime - a.mtime);
             
         if (backupFiles.length === 0) {
             return;
@@ -120,7 +124,7 @@ async function tieredBackupCleanup(backupDir, backupType) {
         const toDelete = backupFiles.filter(file => !toKeep.has(file.name));
 
         for (const file of toDelete) {
-            fs.unlinkSync(file.path);
+            await fs.promises.unlink(file.path);
             logger.info(`Deleted old ${backupType} backup: ${file.name} (tiered cleanup)`);
         }
 
@@ -154,14 +158,8 @@ async function scheduleCleanup(backupDir, interval) {
 async function performBackup(backupFunction, backupDir, backupType) {
     try {
         logger.info(`Automatic ${backupType} backup started`);
-        const tempFile = await backupFunction();
-        const backupFile = path.join(backupDir, path.basename(tempFile));
-        
-        fs.copyFileSync(tempFile, backupFile);
-        fs.unlinkSync(tempFile);
-        
+        await backupFunction(backupDir);
         logger.info(`Automatic ${backupType} backup completed`);
-        
     } catch (error) {
         logger.error(`Error during automatic ${backupType} backup:`, error);
     }
@@ -180,8 +178,8 @@ async function automaticBackup() {
         const interval = 86400000;
         
         const backups = [
-            { type: 'DB', enabled: config.api.backup.db, action: () => backupDatabase(true) },
-            { type: 'CDN', enabled: config.api.backup.cdn, action: backupCDN }
+            { type: 'DB', enabled: config.api.backup.db, action: (dir) => backupDatabase(true, dir) },
+            { type: 'CDN', enabled: config.api.backup.cdn, action: (dir) => backupCDN(dir) }
         ];
 
         for (const backup of backups) {

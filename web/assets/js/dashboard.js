@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
     if (!user) {
         window.location.href = '/about';
+        return;
     }
 
     displayUser();
@@ -26,9 +27,9 @@ authorForm.addEventListener('submit', async function (event) {
     try {
         const response = await fetch(api + '/library/manage/author/new', {
             method: 'POST',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({
                 name: authorName,

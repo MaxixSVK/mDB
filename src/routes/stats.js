@@ -14,7 +14,7 @@ module.exports = function (pool) {
             if (!user) {
                 return res.empty();
             }
-            if (!user.public && req.userId != user_id) {
+            if (!user.public && Number(req.userId) !== Number(user_id)) {
                 return res.restricted();
             }
 
@@ -54,7 +54,7 @@ module.exports = function (pool) {
             if (!user) {
                 return res.empty();
             }
-            if (!user.public && req.userId != user_id) {
+            if (!user.public && Number(req.userId) !== Number(user_id)) {
                 return res.restricted();
             }
 
@@ -94,7 +94,7 @@ module.exports = function (pool) {
             }
 
             const [user] = await conn.query('SELECT public FROM users WHERE id = ?', [seriesUser.user_id]);
-            if (!user.public && req.userId != seriesUser.user_id) {
+            if (!user.public && Number(req.userId) !== Number(seriesUser.user_id)) {
                 return res.restricted();
             }
 

@@ -10,19 +10,26 @@ document.addEventListener('DOMContentLoaded', async function () {
         publicUser.username = profileMatch[1];
     } else if (!user) {
         window.location.href = '/about';
+        return;
     }
 
     if (user || profileMatch) {
         await fetchPublicUserData();
     }
 
+    if (!publicUser.id) {
+        window.location.href = '/404';
+        return;
+    }
+
     if (publicUser.public == 0 && publicUser.id !== user?.id) {
         window.location.href = '/404';
+        return;
     }
 
     if (public && publicUser.id === user?.id) {
         public = false;
-        history.replaceState(null, '', '/');
+        history.replaceState(null, '', '/stats');
     } else if (public) {
         showProfileBanner(publicUser.username);
     }
@@ -71,7 +78,7 @@ async function initSeriesPanel() {
         try {
             const url = api + '/stats/series/' + id;
             const response = (user && !publicUser.public)
-                ? await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json', 'Authorization': getCookie('sessionToken') } })
+                ? await fetch(url, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json' } })
                 : await fetch(url);
             if (!response.ok) return null;
             const { data: d } = await response.json();
@@ -125,8 +132,27 @@ async function initSeriesPanel() {
     if (firstId) {
         select.value = firstId;
         const cached = seriesCache.get(String(firstId));
-        if (cached) renderSeriesDetails(cached, details);
-        await fetchAndRenderSeries(firstId, wrapper);
+        if (cached) {
+            renderSeriesDetails(cached, details);
+            if (cached.author_id && !cached.author_name) {
+                try {
+                    const authorUrl = api + '/library/author/' + cached.author_id;
+                    const authorResponse = (user && !publicUser.public)
+                        ? await fetch(authorUrl, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json' } })
+                        : await fetch(authorUrl);
+
+                    if (authorResponse.ok) {
+                        const { data: authorData } = await authorResponse.json();
+                        cached.author_name = authorData?.name;
+                        renderSeriesDetails(cached, details);
+                    }
+                } catch (authorErr) {
+                    console.error('Error fetching author', authorErr);
+                }
+            }
+        } else {
+            await fetchAndRenderSeries(firstId, wrapper);
+        }
     }
 }
 
@@ -137,7 +163,7 @@ async function fetchAndRenderSeries(seriesId, wrapper) {
     try {
         const url = api + '/stats/series/' + seriesId;
         const response = (user && !publicUser.public)
-            ? await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json', 'Authorization': getCookie('sessionToken') } })
+            ? await fetch(url, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json' } })
             : await fetch(url);
 
         if (!response.ok) {
@@ -152,7 +178,7 @@ async function fetchAndRenderSeries(seriesId, wrapper) {
             try {
                 const authorUrl = api + '/library/author/' + data.author_id;
                 const authorResponse = (user && !publicUser.public)
-                    ? await fetch(authorUrl, { method: 'GET', headers: { 'Content-Type': 'application/json', 'Authorization': getCookie('sessionToken') } })
+                    ? await fetch(authorUrl, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json' } })
                     : await fetch(authorUrl);
 
                 if (authorResponse.ok) {
@@ -302,9 +328,9 @@ function fetchStats() {
     (user && !publicUser.public
         ? fetch(api + '/stats/' + publicUser.id, {
             method: 'GET',
+            credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': getCookie('sessionToken')
+                'Content-Type': 'application/json'
             },
         })
         : fetch(api + '/stats/' + publicUser.id))

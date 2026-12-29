@@ -61,6 +61,7 @@ async function handleLogin(loginData) {
     try {
         const response = await fetch(api + '/auth/login', {
             method: 'POST',
+            credentials: 'include',
             headers: {
                 'Content-Type': 'application/json',
             },
@@ -68,8 +69,6 @@ async function handleLogin(loginData) {
         });
 
         if (response.ok) {
-            const responseData = await response.json();
-            setCookie('sessionToken', responseData.data.sessionToken, 365);
             window.location.href = '/';
         } else {
             const responseData = await response.json();
@@ -85,6 +84,7 @@ async function handleRegister(registerData) {
     try {
         const response = await fetch(api + '/auth/register', {
             method: 'POST',
+            credentials: 'include',
             headers: {
                 'Content-Type': 'application/json',
             },
@@ -92,8 +92,6 @@ async function handleRegister(registerData) {
         });
 
         if (response.ok) {
-            const responseData = await response.json();
-            setCookie('sessionToken', responseData.data.sessionToken, 365);
             window.location.href = '/';
         } else {
             const responseData = await response.json();

@@ -1,46 +1,66 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const bcrypt = require('bcrypt');
+const { getSessionTokenFromRequest } = require('../utils/sessionCookie');
+
+function verifyTokenHash(token, storedHash) {
+    if (typeof storedHash !== 'string') return false;
+    const computed = Buffer.from(crypto.createHash('sha256').update(token).digest('hex'), 'utf8');
+    const stored = Buffer.from(storedHash, 'utf8');
+    if (computed.length !== stored.length) return false;
+    return crypto.timingSafeEqual(computed, stored);
+}
 
 const validateToken = (pool, type) => {
     return async (req, res, next) => {
-        const sessionToken = req.headers['authorization'];
+        const sessionToken = getSessionTokenFromRequest(req);
         if (!sessionToken) {
             return type === 'auth'
                 ? res.error(401, 'Session token is required')
                 : next();
         }
 
-        jwt.verify(sessionToken, process.env.JWT_SECRET_KEY, async function (err, decoded) {
-            if (err) {
-                return res.error(401, 'Invalid session token');
+        let decoded;
+        try {
+            decoded = jwt.verify(sessionToken, process.env.JWT_SECRET_KEY);
+        } catch {
+            return type === 'auth'
+                ? res.error(401, 'Invalid session token')
+                : next();
+        }
+
+        const userId = Number(decoded.userId);
+        const sessionId = Number(decoded.sessionId);
+        if (!Number.isInteger(userId) || !Number.isInteger(sessionId)) {
+            return type === 'auth'
+                ? res.error(401, 'Invalid session token')
+                : next();
+        }
+
+        let conn;
+        try {
+            conn = await pool.getConnection();
+            const [session] = await conn.query(
+                'SELECT session_token FROM sessions WHERE user_id = ? AND id = ? AND expires_at > NOW()',
+                [userId, sessionId]
+            );
+
+            if (!session || !verifyTokenHash(sessionToken, session.session_token)) {
+                return type === 'auth'
+                    ? res.error(401, 'Expired session')
+                    : next();
             }
 
-            let conn;
-            try {
-                conn = await pool.getConnection();
-                const { userId, sessionId } = decoded;
-                const [session] = await conn.query(
-                    'SELECT session_token FROM sessions WHERE user_id = ? AND id = ? AND expires_at > NOW()',
-                    [userId, sessionId]
-                );
+            req.userId = userId;
+            req.sessionId = sessionId;
+            req.userAgent = req.headers['user-agent'] || '';
+            req.ipAddress = req.ip || req.socket.remoteAddress || '';
 
-                if (!session || !(await bcrypt.compare(sessionToken, session.session_token))) {
-                    return res.error(401, 'Expired session');
-                }
-
-                req.userId = userId;
-                req.sessionId = sessionId;
-                req.userAgent = req.headers['user-agent'];
-                const forwarded = req.headers['x-forwarded-for'];
-                req.ipAddress = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
-
-                next();
-            } catch (err) {
-                return next(err);
-            } finally {
-                if (conn) conn.release();
-            }
-        });
+            next();
+        } catch (err) {
+            return next(err);
+        } finally {
+            if (conn) conn.release();
+        }
     };
 };
 
